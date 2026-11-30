@@ -1,0 +1,934 @@
+{
+  "name": "Lead Automation (AI)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lead-intake",
+        "options": {
+          "responseData": "{\"ok\":true,\"message\":\"Thanks! We will get back to you soon.\"}"
+        }
+      },
+      "id": "04887759-4972-4ab7-a927-c102f2adba44",
+      "name": "1. New lead (website form)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        304
+      ],
+      "webhookId": "11314339-6da1-4e7e-88f2-ed921aab42bc"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "name",
+              "value": "={{ ($json.body.name || \"\").trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "email",
+              "value": "={{ ($json.body.email || \"\").trim().toLowerCase() }}",
+              "type": "string"
+            },
+            {
+              "id": "a3",
+              "name": "phone",
+              "value": "={{ $json.body.phone || \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "a4",
+              "name": "message",
+              "value": "={{ $json.body.message || \"\" }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "cba609eb-2e69-481b-a09b-f82f79f937c8",
+      "name": "2. Clean up lead",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Name: {{ $json.name }}\nEmail: {{ $json.email }}\nMessage: {{ $json.message }}",
+        "hasOutputParser": true,
+        "messages": {
+          "messageValues": [
+            {
+              "message": "You help a small digital agency \"Pixel & Flow\" (websites, AI chatbots, automation) handle new leads.\n\nReturn JSON with:\n- summary: one short sentence in Russian for the manager: what the client wants (+ budget/deadline if given).\n- temperature: \"hot\" (clear project + budget or deadline), \"warm\" (real need, details missing) or \"cold\" (not a client, spam, just curious).\n- score: 0-10, how likely this becomes a paying client.\n- reply_subject and reply_draft: a friendly email reply in the CLIENT's language, 60-120 words, plain text: thank them, restate the request, ask 1-2 questions, offer a 15-minute call. No prices. Sign \"Pixel & Flow team\".\n- followup_draft: a short reminder (2-3 sentences, client's language) we send if they do not answer in 2 days. Sign \"Pixel & Flow team\"."
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "id": "2cb415d0-e4c1-46c1-8abf-2031085edf01",
+      "name": "3. AI: analyze lead",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        384,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.1-flash-lite",
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "17af90fd-3a87-42a2-8a72-9ea0e3e3a1ef",
+      "name": "Gemini",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        384,
+        528
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\"summary\":\"Хочет интернет-магазин для пекарни, бюджет 2500 €\",\"temperature\":\"hot\",\"score\":9,\"reply_subject\":\"Tienda online para tu panadería\",\"reply_draft\":\"Hola María, ...\",\"followup_draft\":\"Hola María, solo quería recordarte...\"}"
+      },
+      "id": "fce3cf4b-12e9-484e-aa40-2106fc561b40",
+      "name": "Answer format (JSON)",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        544,
+        528
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "lead",
+        "Company": "={{ $('2. Clean up lead').item.json.name }}",
+        "lastName": "={{ $('2. Clean up lead').item.json.name }}",
+        "additionalFields": {
+          "Description": "={{ $('3. AI: analyze lead').item.json.output.temperature }} {{ $('3. AI: analyze lead').item.json.output.score }}/10 — {{ $('3. AI: analyze lead').item.json.output.summary }}\n\n{{ $('2. Clean up lead').item.json.message }}",
+          "Email": "={{ $('2. Clean up lead').item.json.email }}",
+          "Phone": "={{ $('2. Clean up lead').item.json.phone }}"
+        }
+      },
+      "id": "6b105f27-5fcb-490c-a3e0-25ecfaa37983",
+      "name": "4. Create lead in Zoho CRM",
+      "type": "n8n-nodes-base.zohoCrm",
+      "typeVersion": 1,
+      "position": [
+        656,
+        304
+      ],
+      "credentials": {
+        "zohoOAuth2Api": {
+          "id": "",
+          "name": "Zoho account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "cachedResultName": "Lead Automation"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Leads"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id": "={{ $execution.id }}",
+            "date": "={{ $now.toFormat(\"yyyy-MM-dd HH:mm\") }}",
+            "name": "={{ $('2. Clean up lead').item.json.name }}",
+            "email": "={{ $('2. Clean up lead').item.json.email }}",
+            "phone": "={{ $('2. Clean up lead').item.json.phone }}",
+            "message": "={{ $('2. Clean up lead').item.json.message }}",
+            "summary": "={{ $('3. AI: analyze lead').item.json.output.summary }}",
+            "temperature": "={{ $('3. AI: analyze lead').item.json.output.temperature }}",
+            "score": "={{ $('3. AI: analyze lead').item.json.output.score }}",
+            "status": "new",
+            "zoho_id": "={{ $json.id }}"
+          },
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "date",
+              "displayName": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "message",
+              "displayName": "message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "summary",
+              "displayName": "summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "temperature",
+              "displayName": "temperature",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "score",
+              "displayName": "score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "zoho_id",
+              "displayName": "zoho_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "d786edb0-ed87-4ec4-8d70-bf3313c654de",
+      "name": "5. Save to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        880,
+        304
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "sendAndWait",
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "message": "=📩 New lead: {{ $('3. AI: analyze lead').item.json.output.temperature }} {{ $('3. AI: analyze lead').item.json.output.score }}/10\n\n👤 {{ $('2. Clean up lead').item.json.name }} · {{ $('2. Clean up lead').item.json.email }}\n🎯 {{ $('3. AI: analyze lead').item.json.output.summary }}\n\n✉️ Reply draft:\n{{ $('3. AI: analyze lead').item.json.output.reply_subject }}\n\n{{ $('3. AI: analyze lead').item.json.output.reply_draft }}",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double",
+            "approveLabel": "✅ Accept",
+            "disapproveLabel": "❌ Reject"
+          }
+        },
+        "options": {
+          "limitWaitTime": {
+            "values": {
+              "resumeAmount": 3,
+              "resumeUnit": "days"
+            }
+          },
+          "appendAttribution": false
+        }
+      },
+      "id": "e36f3dfc-764b-4ff2-92f2-c9a15e97345f",
+      "name": "6. Ask manager in Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1104,
+        304
+      ],
+      "webhookId": "1de8e2b9-1ba5-4d5a-8bac-e508809ddbad",
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.data.approved }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": "",
+              "id": "ab960893-6682-4cfa-b388-28d63e8c07f2"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "1506de5e-e221-4e07-a093-611a7ac2162f",
+      "name": "7. Accepted?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1328,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('2. Clean up lead').item.json.email }}",
+        "subject": "={{ $('3. AI: analyze lead').item.json.output.reply_subject }}",
+        "emailType": "text",
+        "message": "={{ $('3. AI: analyze lead').item.json.output.reply_draft }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "Pixel & Flow"
+        }
+      },
+      "id": "dec46e26-54d3-4abc-868f-1117427ad74e",
+      "name": "8. Send reply to client",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1536,
+        208
+      ],
+      "webhookId": "32e9e54d-1c64-4f94-8d47-daaea95a087a",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "cachedResultName": "Lead Automation"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Leads"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "id"
+          ],
+          "value": {
+            "id": "={{ $execution.id }}",
+            "status": "replied"
+          },
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "4b78d837-0dd2-46c4-bce9-1016aeb89b26",
+      "name": "Status: replied",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1760,
+        208
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "amount": 2,
+        "unit": "days"
+      },
+      "id": "1a488fa0-8031-4570-afcc-ef6680c54cf8",
+      "name": "9. Wait 2 days",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1984,
+        208
+      ],
+      "webhookId": "4e01cfd6-7b6a-4696-bd86-9c33a977daf4"
+    },
+    {
+      "parameters": {
+        "resource": "thread",
+        "operation": "get",
+        "threadId": "={{ $('8. Send reply to client').item.json.threadId }}",
+        "options": {
+          "returnOnlyMessages": false
+        }
+      },
+      "id": "886ee2c7-18f1-4adf-a524-659664925b26",
+      "name": "10. Check the email thread",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2208,
+        208
+      ],
+      "webhookId": "37b31728-22ea-4c36-8d26-9acbab0c72da",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.messages.some(m => (m.From || \"\").toLowerCase().includes($('2. Clean up lead').item.json.email)) }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7eb55c1f-aece-4d6c-ad84-83a6303f2b29",
+      "name": "11. Client answered?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2416,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "cachedResultName": "Lead Automation"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Leads"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "id"
+          ],
+          "value": {
+            "id": "={{ $execution.id }}",
+            "status": "client answered"
+          },
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "6f987a89-5fe7-4a18-94bb-3d7d0324c2da",
+      "name": "Status: client answered",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2640,
+        96
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('2. Clean up lead').item.json.email }}",
+        "subject": "=Re: {{ $('3. AI: analyze lead').item.json.output.reply_subject }}",
+        "emailType": "text",
+        "message": "={{ $('3. AI: analyze lead').item.json.output.followup_draft }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "Pixel & Flow"
+        }
+      },
+      "id": "715fb36f-36f9-4e42-822a-fbfc3b2986ed",
+      "name": "12. Send follow-up",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2640,
+        304
+      ],
+      "webhookId": "9028f860-e812-4d08-979b-01508363b35c",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "cachedResultName": "Lead Automation"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Leads"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "id"
+          ],
+          "value": {
+            "id": "={{ $execution.id }}",
+            "status": "follow-up sent"
+          },
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "39390728-2a2e-42ac-9894-56fce2ea9c43",
+      "name": "Status: follow-up sent",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2864,
+        304
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "cachedResultName": "Lead Automation"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Leads"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "id"
+          ],
+          "value": {
+            "id": "={{ $execution.id }}",
+            "status": "rejected"
+          },
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "ec1da17e-4110-44fc-abbe-cd73480b61f7",
+      "name": "Status: rejected",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1536,
+        480
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "1. New lead (website form)": {
+      "main": [
+        [
+          {
+            "node": "2. Clean up lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "2. Clean up lead": {
+      "main": [
+        [
+          {
+            "node": "3. AI: analyze lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "3. AI: analyze lead": {
+      "main": [
+        [
+          {
+            "node": "4. Create lead in Zoho CRM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "3. AI: analyze lead",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Answer format (JSON)": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "3. AI: analyze lead",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "4. Create lead in Zoho CRM": {
+      "main": [
+        [
+          {
+            "node": "5. Save to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "5. Save to Google Sheets": {
+      "main": [
+        [
+          {
+            "node": "6. Ask manager in Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "6. Ask manager in Telegram": {
+      "main": [
+        [
+          {
+            "node": "7. Accepted?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "7. Accepted?": {
+      "main": [
+        [
+          {
+            "node": "8. Send reply to client",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Status: rejected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "8. Send reply to client": {
+      "main": [
+        [
+          {
+            "node": "Status: replied",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Status: replied": {
+      "main": [
+        [
+          {
+            "node": "9. Wait 2 days",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "9. Wait 2 days": {
+      "main": [
+        [
+          {
+            "node": "10. Check the email thread",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "10. Check the email thread": {
+      "main": [
+        [
+          {
+            "node": "11. Client answered?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "11. Client answered?": {
+      "main": [
+        [
+          {
+            "node": "Status: client answered",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "12. Send follow-up",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "12. Send follow-up": {
+      "main": [
+        [
+          {
+            "node": "Status: follow-up sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}
